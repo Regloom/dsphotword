@@ -134,6 +134,19 @@ public class SettingsActivity extends Activity {
         });
         root.addView(modelGroup);
 
+        addHeader(root, pad, getString(R.string.diagnostics_header));
+        TextView diagHint = new TextView(this);
+        diagHint.setText(R.string.diagnostics_hint);
+        root.addView(diagHint);
+        Switch saveCaptures = new Switch(this);
+        saveCaptures.setText(R.string.pref_save_captures);
+        saveCaptures.setChecked(TriggerPrefs.isSaveCaptures(this));
+        saveCaptures.setOnCheckedChangeListener((v, on) -> {
+            TriggerPrefs.setSaveCaptures(this, on);
+            if (!on) DspListener.get(this).deleteCaptures();
+        });
+        root.addView(saveCaptures);
+
         ScrollView scroll = new ScrollView(this);
         scroll.addView(root);
         scroll.setClipToPadding(false);

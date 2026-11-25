@@ -267,7 +267,7 @@ final class DspListener {
                 return;
             }
             mLastTriggerMs = now;
-            onHotwordConfirmed(captureSession, captureAvailable, stillActive);
+            onHotwordConfirmed(captureSession, captureAvailable, stillActive, now);
         }
 
         @Override
@@ -296,15 +296,18 @@ final class DspListener {
     };
 
     /**
-     * Runs on the DSP worker thread after a debounced keyphrase trigger.
+     * Runs on the DSP worker thread after a debounced keyphrase trigger, and records the outcome
+     * in {@link TriggerLog}.
      *
-     * <p>When voice match is enabled, the trigger audio must be read <em>before</em> re-arming
-     * (re-arming invalidates the capture session), the capture is checked for speech and the
-     * owner's voice, and the assistant starts only if it passes. This adds a short delay, so it
-     * only happens when the user turned voice match on. Otherwise the assistant starts right away.
+     * <p>The trigger audio must be read <em>before</em> re-arming (re-arming invalidates the
+     * capture session). It is read when voice match is on or captures are being saved; otherwise
+     * the assistant starts right away. With voice match on, the capture is checked for speech and
+     * the owner's voice, and the assistant starts only if both pass: a capture or verification
+     * failure rejects the trigger (fail-closed). Without an enrolled profile only the speech check
+     * applies.
      */
     private void onHotwordConfirmed(int captureSession, boolean captureAvailable,
-            boolean stillActive) {
+            boolean stillActive, long eventMs) {
         if (mEnrolling) {
             short[] sample = captureAvailable
                     ? HotwordAudio.capture(captureSession, HotwordAudio.DEFAULT_MAX_MS) : null;
@@ -312,62 +315,82 @@ final class DspListener {
             onEnrollCapture(sample);
             return;
         }
+        TriggerLog.Entry entry = new TriggerLog.Entry(eventMs);
         boolean voiceMatch = TriggerPrefs.isVoiceMatch(mContext);
-        if (!voiceMatch || !captureAvailable) {
+        boolean saveCaptures = TriggerPrefs.isSaveCaptures(mContext);
+        entry.put("voiceMatch", voiceMatch);
+        if (!captureAvailable) {
             if (!stillActive) startRecognition();
             if (voiceMatch) {
-                Log.w(TAG, "voice match on but no capture available, launching anyway");
+                reject(entry, "no-capture");
+            } else {
+                launch(entry, "unchecked-no-capture");
             }
-            AssistantLauncher.onHotword(mContext);
-            maybeSaveDebug(captureAvailable ? captureSession : -1);
+            return;
+        }
+        if (!voiceMatch && !saveCaptures) {
+            if (!stillActive) startRecognition();
+            launch(entry, "unchecked");
             return;
         }
 
         short[] audio = HotwordAudio.capture(captureSession, HotwordAudio.DEFAULT_MAX_MS);
         if (!stillActive) startRecognition(); // re-arm as soon as capture is done
-        keepCapture("verify", audio);
-
-        if (audio == null || !VoiceMatch.looksLikeSpeech(audio)) {
-            Log.i(TAG, "rejected: capture is not speech");
-            return; // snoring, noise or silence
+        int voiced = SpeechGate.voicedFrames(audio);
+        entry.put("audioMs", audio == null ? 0 : audio.length * 1000L / HotwordAudio.SAMPLE_RATE)
+                .put("peak", SpeechGate.peak(audio))
+                .put("voiced", voiced);
+        if (saveCaptures && audio != null) {
+            entry.put("wav", keepCapture(entry, "verify", audio));
+        }
+        if (!voiceMatch) {
+            launch(entry, "unchecked");
+            return;
+        }
+        if (audio == null) {
+            reject(entry, "capture-failed");
+            return;
+        }
+        if (voiced < SpeechGate.MIN_VOICED_FRAMES) {
+            reject(entry, "not-speech"); // snoring, noise or silence
+            return;
         }
         SpeakerEmbedding.Profile profile;
         try {
             profile = SpeakerEmbedding.load(profileFile());
         } catch (RuntimeException e) {
-            Log.w(TAG, "voice profile load failed, launching anyway", e);
-            AssistantLauncher.onHotword(mContext);
+            Log.w(TAG, "voice profile load failed", e);
+            reject(entry, "profile-error");
             return;
         }
         if (profile == null) {
-            // voice match on but not enrolled yet: speech gate passed, launch
-            AssistantLauncher.onHotword(mContext);
+            launch(entry, "no-profile"); // voice match on but not enrolled yet
             return;
         }
-        boolean owner;
+        float cos;
         try {
-            owner = SpeakerEmbedding.verify(mContext, profile, audio,
-                    TriggerPrefs.getStrictness(mContext));
+            cos = SpeakerEmbedding.score(mContext, profile, audio);
         } catch (RuntimeException | LinkageError e) {
-            Log.w(TAG, "voice verify failed, launching anyway", e); // fail-open
-            owner = true;
+            Log.w(TAG, "voice verify failed", e);
+            reject(entry, "verify-error");
+            return;
         }
-        if (owner) {
-            AssistantLauncher.onHotword(mContext);
+        float threshold = SpeakerEmbedding.threshold(TriggerPrefs.getStrictness(mContext));
+        entry.putFloat("cos", cos).putFloat("threshold", threshold);
+        if (cos >= threshold) {
+            launch(entry, "owner");
+        } else {
+            reject(entry, "not-owner");
         }
     }
 
-    private void maybeSaveDebug(int captureSession) {
-        if (!TriggerConfig.DEBUG_SAVE_TRIGGER_AUDIO || captureSession < 0) {
-            return;
-        }
-        new Thread(() -> {
-            short[] audio = HotwordAudio.capture(captureSession, HotwordAudio.DEFAULT_MAX_MS);
-            if (audio != null) {
-                HotwordAudio.writeWav(
-                        new java.io.File(mContext.getFilesDir(), "last-trigger.wav"), audio);
-            }
-        }, "DspHotword-capture").start();
+    private void launch(TriggerLog.Entry entry, String reason) {
+        AssistantLauncher.onHotword(mContext);
+        TriggerLog.write(mContext, entry, "launch", reason);
+    }
+
+    private void reject(TriggerLog.Entry entry, String reason) {
+        TriggerLog.write(mContext, entry, "reject", reason);
     }
 
     // ---- Voice match enrollment ----
@@ -403,23 +426,32 @@ final class DspListener {
         });
     }
 
-    /** Keeps the last captures in files/captures, to tune voice match offline. */
-    private void keepCapture(String kind, short[] audio) {
-        if (!TriggerConfig.DEBUG_KEEP_CAPTURES || audio == null) return;
-        java.io.File dir = new java.io.File(mContext.getFilesDir(), "captures");
+    static final String CAPTURES_DIR = "captures";
+    private static final int KEEP_CAPTURES = 60;
+
+    /**
+     * Saves a capture in files/captures, named after its trigger log entry, and keeps only the
+     * last {@link #KEEP_CAPTURES}.
+     * @return the file name
+     */
+    private String keepCapture(TriggerLog.Entry entry, String kind, short[] audio) {
+        java.io.File dir = new java.io.File(mContext.getFilesDir(), CAPTURES_DIR);
         dir.mkdirs();
-        HotwordAudio.writeWav(new java.io.File(dir,
-                System.currentTimeMillis() + "-" + kind + ".wav"), audio);
+        String name = TriggerLog.captureName(entry, kind);
+        HotwordAudio.writeWav(new java.io.File(dir, name), audio);
         java.io.File[] files = dir.listFiles();
-        if (files != null && files.length > 60) {
+        if (files != null && files.length > KEEP_CAPTURES) {
             java.util.Arrays.sort(files);
-            for (int i = 0; i < files.length - 60; i++) files[i].delete();
+            for (int i = 0; i < files.length - KEEP_CAPTURES; i++) files[i].delete();
         }
+        return name;
     }
 
     private void onEnrollCapture(short[] sample) {
-        keepCapture("enroll", sample);
-        if (sample != null && VoiceMatch.looksLikeSpeech(sample)) {
+        if (sample != null && TriggerPrefs.isSaveCaptures(mContext)) {
+            keepCapture(new TriggerLog.Entry(SystemClock.elapsedRealtime()), "enroll", sample);
+        }
+        if (sample != null && SpeechGate.looksLikeSpeech(sample)) {
             mEnrollSamples.add(sample);
         } else {
             Log.i(TAG, "enrollment: sample ignored (not enough speech)");
@@ -464,6 +496,17 @@ final class DspListener {
             profileFile().delete();
             new java.io.File(mContext.getFilesDir(), "voicematch.bin").delete(); // old MFCC profile
             TriggerPrefs.setVoiceMatch(mContext, false);
+        });
+    }
+
+    /** Deletes the saved trigger recordings (the trigger log itself is kept). */
+    void deleteCaptures() {
+        mWorker.post(() -> {
+            java.io.File[] files = new java.io.File(mContext.getFilesDir(), CAPTURES_DIR)
+                    .listFiles();
+            if (files != null) {
+                for (java.io.File f : files) f.delete();
+            }
         });
     }
 

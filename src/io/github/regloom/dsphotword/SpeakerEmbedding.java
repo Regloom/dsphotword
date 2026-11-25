@@ -119,19 +119,15 @@ final class SpeakerEmbedding {
         return good.size();
     }
 
-    /**
-     * @param strictness 0..100; maps to a cosine threshold from 0.30 (lenient) to 0.65 (strict).
-     */
-    static boolean verify(Context context, Profile profile, short[] pcm, int strictness) {
-        float cos = dot(embed(context, pcm), profile.centroid);
-        float threshold = threshold(strictness);
-        boolean ok = cos >= threshold;
-        Log.i(TAG, String.format(java.util.Locale.ROOT,
-                "speaker cos=%.3f threshold=%.3f (loo=%.2f) -> %s",
-                cos, threshold, profile.looMean, ok ? "OWNER" : "reject"));
-        return ok;
+    /** @return the cosine similarity of the capture to the owner's centroid, -1..1 */
+    static float score(Context context, Profile profile, short[] pcm) {
+        return dot(embed(context, pcm), profile.centroid);
     }
 
+    /**
+     * @param strictness 0..100; maps to a cosine threshold from 0.30 (lenient) to 0.65 (strict).
+     *                   A capture is the owner's when {@link #score} is at least this.
+     */
     static float threshold(int strictness) {
         return 0.30f + 0.35f * Math.max(0, Math.min(100, strictness)) / 100f;
     }

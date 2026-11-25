@@ -27,4 +27,7 @@
     <string name="dsp_model_auto">Automatic (system language)</string>
     <string name="dsp_model_english">English</string>
     <string name="dsp_model_universal">Universal</string>
+    <string name="diagnostics_header">Diagnostics</string>
+    <string name="diagnostics_hint">Each trigger and its outcome is written to files/triggers.log. With this on, the audio of the last 60 triggers is kept next to it, to find out what set them off. It stays on the phone; turning this off deletes it.</string>
+    <string name="pref_save_captures">Save trigger recordings</string>
 </resources>

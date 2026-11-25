@@ -17,3 +17,12 @@ dumpsys soundtrigger_middleware 2>/dev/null | grep -i -E "packageName|state|mode
 echo ""
 echo "[4] Log:"
 logcat -d -s DspHotword:V | tail -n 25
+echo ""
+echo "[5] Last triggers (files/triggers.log):"
+FILES=/data/data/$PKG/files
+if [ -f "$FILES/triggers.log" ]; then
+    tail -n 15 "$FILES/triggers.log" | sed 's/^/    /'
+else
+    echo "    none yet"
+fi
+echo "    saved recordings: $(ls "$FILES/captures" 2>/dev/null | wc -l)"

@@ -12,6 +12,7 @@ final class TriggerPrefs {
     private static final String KEY_STRICTNESS = "strictness";
     private static final String KEY_CONFIDENCE = "confidence";
     private static final String KEY_DSP_MODEL = "dsp_model";
+    private static final String KEY_SAVE_CAPTURES = "save_captures";
 
     /** Which copy of the vendor keyphrase model to use, see TriggerConfig#localeCandidates. */
     static final String DSP_MODEL_AUTO = "auto";
@@ -73,5 +74,14 @@ final class TriggerPrefs {
 
     static void setDspModel(Context c, String v) {
         prefs(c).edit().putString(KEY_DSP_MODEL, v).apply();
+    }
+
+    /** Keep the audio of the last triggers in files/captures, to find out what set them off. */
+    static boolean isSaveCaptures(Context c) {
+        return prefs(c).getBoolean(KEY_SAVE_CAPTURES, false);
+    }
+
+    static void setSaveCaptures(Context c, boolean v) {
+        prefs(c).edit().putBoolean(KEY_SAVE_CAPTURES, v).apply();
     }
 }

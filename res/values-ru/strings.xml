@@ -25,4 +25,7 @@
     <string name="dsp_model_auto">Автоматически (язык системы)</string>
     <string name="dsp_model_english">Английская</string>
     <string name="dsp_model_universal">Универсальная</string>
+    <string name="diagnostics_header">Диагностика</string>
+    <string name="diagnostics_hint">Каждое срабатывание и решение по нему записываются в files/triggers.log. Если включено, рядом сохраняется звук последних 60 срабатываний, чтобы понять, что их вызвало. Записи остаются на телефоне и удаляются при выключении.</string>
+    <string name="pref_save_captures">Сохранять записи срабатываний</string>
 </resources>

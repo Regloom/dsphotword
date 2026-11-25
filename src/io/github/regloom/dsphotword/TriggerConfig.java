@@ -52,11 +52,5 @@ final class TriggerConfig {
      */
     static final int DEFAULT_DSP_CONFIDENCE = 60;
 
-    /** Save the audio of each trigger to files/last-trigger.wav, to inspect what set it off. */
-    static final boolean DEBUG_SAVE_TRIGGER_AUDIO = false;
-
-    /** Keep the last voice-match captures in files/captures, to tune it offline. */
-    static final boolean DEBUG_KEEP_CAPTURES = false;
-
     private TriggerConfig() {}
 }
