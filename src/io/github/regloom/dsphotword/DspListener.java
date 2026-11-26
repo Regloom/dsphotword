@@ -300,11 +300,12 @@ final class DspListener {
      * in {@link TriggerLog}.
      *
      * <p>The trigger audio must be read <em>before</em> re-arming (re-arming invalidates the
-     * capture session). It is read when voice match is on or captures are being saved; otherwise
-     * the assistant starts right away. With voice match on, the capture is checked for speech and
-     * the owner's voice, and the assistant starts only if both pass: a capture or verification
-     * failure rejects the trigger (fail-closed). Without an enrolled profile only the speech check
-     * applies.
+     * capture session). It is read when a check is on or captures are being saved; otherwise the
+     * assistant starts right away. The checks run cheapest first: is it speech ({@link
+     * SpeechGate}), was "Google" said ({@link PhraseCheck}, setting "phrase check"), is it the
+     * owner's voice ({@link SpeakerEmbedding}, setting "voice match"). The assistant starts only if
+     * every check that is on passes; a missing capture or a failing check rejects the trigger
+     * (fail-closed). Voice match without an enrolled profile does not block.
      */
     private void onHotwordConfirmed(int captureSession, boolean captureAvailable,
             boolean stillActive, long eventMs) {
@@ -317,18 +318,20 @@ final class DspListener {
         }
         TriggerLog.Entry entry = new TriggerLog.Entry(eventMs);
         boolean voiceMatch = TriggerPrefs.isVoiceMatch(mContext);
+        boolean phraseCheck = TriggerPrefs.isPhraseCheck(mContext);
+        boolean checked = voiceMatch || phraseCheck;
         boolean saveCaptures = TriggerPrefs.isSaveCaptures(mContext);
-        entry.put("voiceMatch", voiceMatch);
+        entry.put("phraseCheck", phraseCheck).put("voiceMatch", voiceMatch);
         if (!captureAvailable) {
             if (!stillActive) startRecognition();
-            if (voiceMatch) {
+            if (checked) {
                 reject(entry, "no-capture");
             } else {
                 launch(entry, "unchecked-no-capture");
             }
             return;
         }
-        if (!voiceMatch && !saveCaptures) {
+        if (!checked && !saveCaptures) {
             if (!stillActive) startRecognition();
             launch(entry, "unchecked");
             return;
@@ -343,7 +346,7 @@ final class DspListener {
         if (saveCaptures && audio != null) {
             entry.put("wav", keepCapture(entry, "verify", audio));
         }
-        if (!voiceMatch) {
+        if (!checked) {
             launch(entry, "unchecked");
             return;
         }
@@ -354,6 +357,25 @@ final class DspListener {
         if (voiced < SpeechGate.MIN_VOICED_FRAMES) {
             reject(entry, "not-speech"); // snoring, noise or silence
             return;
+        }
+        if (phraseCheck) {
+            String keyword;
+            try {
+                keyword = PhraseCheck.find(mContext, audio);
+            } catch (RuntimeException | LinkageError e) {
+                Log.w(TAG, "phrase check failed", e);
+                reject(entry, "phrase-error");
+                return;
+            }
+            entry.put("phrase", keyword == null ? "-" : keyword);
+            if (keyword == null) {
+                reject(entry, "no-phrase"); // the DSP fired on something else, e.g. "OK"
+                return;
+            }
+            if (!voiceMatch) {
+                launch(entry, "phrase");
+                return;
+            }
         }
         SpeakerEmbedding.Profile profile;
         try {

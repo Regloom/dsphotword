@@ -24,6 +24,9 @@ does not take the assistant role.
     [Dicio fork](https://github.com/Regloom/dicio-android/tree/lineage) supports it;
   - **[Dicio](https://github.com/DicioTeam/dicio-android):** started over the lock screen through its wake word action;
   - **any other app that handles `ACTION_ASSIST`:** started after the user unlocks the phone.
+- **Phrase check (on by default).** The DSP also fires on phrases that only sound like "OK Google", such as a plain
+  "OK" in a conversation. A small on-device keyword spotter (sherpa-onnx, zipformer trained on GigaSpeech) checks the
+  captured audio for the word "Google" before the assistant starts.
 - **Owner's voice only (optional).** On-device speaker verification with the 3D-Speaker CAM++ model, via
   [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), from the audio the DSP captured. It rejects other people,
   snoring and TV voices. With the model loaded, the check takes about 0.3 s.
@@ -108,7 +111,9 @@ Notes from the research behind it (permissions, SELinux, the DSP limits) are in 
 ## Limitations
 
 - The Qualcomm PAL SoundTrigger HAL echoes the requested confidence threshold and reports no real confidence. So false
-  triggers are filtered by voice match, not by the DSP.
+  triggers are filtered on the phone by the phrase check and voice match, not by the DSP.
+- **Phrase check** was tuned on 65 recordings from one phone and one speaker. It only looks for "Google", so a phrase
+  like "hey Google" also passes. Turn it off in the settings if it misses your keyphrase.
 - **Voice match** was tuned on a small set of recordings. Adjust "Voice check strictness" if it rejects you or accepts
   others.
 - **Under KernelSU module umount:**
@@ -121,6 +126,8 @@ Notes from the research behind it (permissions, SELinux, the DSP limits) are in 
 - **Third-party files in `prebuilts/` and `assets/`:**
   - sherpa-onnx: Apache-2.0, with onnxruntime statically linked (MIT);
   - 3D-Speaker CAM++ model: Apache-2.0;
+  - sherpa-onnx GigaSpeech keyword spotter: Apache-2.0; the GigaSpeech audio it was trained on is for non-commercial
+    research use;
   - kotlin-stdlib: Apache-2.0.
 
   Versions, sources and checksums are in [prebuilts/README.md](prebuilts/README.md).

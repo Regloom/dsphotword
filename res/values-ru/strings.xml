@@ -8,6 +8,9 @@
 
     <string name="pref_enabled">Слушать «OK Google» на DSP</string>
     <string name="pref_beep">Сигнал после фразы</string>
+    <string name="phrase_check_header">Проверка фразы</string>
+    <string name="phrase_check_hint">DSP срабатывает и на фразы, лишь похожие на «OK Google», например на простое «OK». Если включено, перед запуском ассистента запись проверяется на телефоне: было ли в ней слово «Google».</string>
+    <string name="pref_phrase_check">Проверять фразу</string>
     <string name="voice_match_header">Голос владельца</string>
     <string name="voice_match_hint">Запускать ассистента только по вашему голосу. Проверка занимает около 0,3 с (около 1 с в первый раз после перезапуска).</string>
     <string name="pref_voice_match">Проверять голос</string>

@@ -27,7 +27,7 @@ public final class TriggerApplication extends Application {
     }
 
     /**
-     * The speaker model is kept loaded for fast verification (~0.27 s instead of ~1.1 s from the
+     * The speaker and keyword models are kept loaded for fast verification (~0.27 s instead of ~1.1 s from the
      * trigger to the assistant), but given back when the system runs low on memory.
      */
     @Override
@@ -36,8 +36,9 @@ public final class TriggerApplication extends Application {
         if (level >= TRIM_MEMORY_RUNNING_LOW) {
             try {
                 SpeakerEmbedding.release();
+                PhraseCheck.release();
             } catch (RuntimeException | LinkageError e) {
-                Log.w(TAG, "Failed to release speaker model", e);
+                Log.w(TAG, "Failed to release the check models", e);
             }
         }
     }

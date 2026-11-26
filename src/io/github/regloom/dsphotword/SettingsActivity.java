@@ -62,6 +62,17 @@ public class SettingsActivity extends Activity {
         beep.setOnCheckedChangeListener((v, on) -> TriggerPrefs.setBeep(this, on));
         root.addView(beep);
 
+        addHeader(root, pad, getString(R.string.phrase_check_header));
+        TextView phraseHint = new TextView(this);
+        phraseHint.setText(R.string.phrase_check_hint);
+        root.addView(phraseHint);
+        Switch phraseCheck = new Switch(this);
+        phraseCheck.setText(R.string.pref_phrase_check);
+        phraseCheck.setChecked(TriggerPrefs.isPhraseCheck(this));
+        phraseCheck.setOnCheckedChangeListener(
+                (v, on) -> TriggerPrefs.setPhraseCheck(this, on));
+        root.addView(phraseCheck);
+
         addHeader(root, pad, getString(R.string.voice_match_header));
         TextView vmHint = new TextView(this);
         vmHint.setText(R.string.voice_match_hint);

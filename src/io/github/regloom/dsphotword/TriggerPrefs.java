@@ -13,6 +13,7 @@ final class TriggerPrefs {
     private static final String KEY_CONFIDENCE = "confidence";
     private static final String KEY_DSP_MODEL = "dsp_model";
     private static final String KEY_SAVE_CAPTURES = "save_captures";
+    private static final String KEY_PHRASE_CHECK = "phrase_check";
 
     /** Which copy of the vendor keyphrase model to use, see TriggerConfig#localeCandidates. */
     static final String DSP_MODEL_AUTO = "auto";
@@ -48,6 +49,15 @@ final class TriggerPrefs {
 
     static void setVoiceMatch(Context c, boolean v) {
         prefs(c).edit().putBoolean(KEY_VOICE_MATCH, v).apply();
+    }
+
+    /** Check that "Google" was said before launching the assistant (see PhraseCheck). */
+    static boolean isPhraseCheck(Context c) {
+        return prefs(c).getBoolean(KEY_PHRASE_CHECK, true);
+    }
+
+    static void setPhraseCheck(Context c, boolean v) {
+        prefs(c).edit().putBoolean(KEY_PHRASE_CHECK, v).apply();
     }
 
     /** 0..100, higher rejects more non-owner voices. */

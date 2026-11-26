@@ -10,6 +10,9 @@
 
     <string name="pref_enabled">Listen for “OK Google” on the DSP</string>
     <string name="pref_beep">Beep after the phrase</string>
+    <string name="phrase_check_header">Phrase check</string>
+    <string name="phrase_check_hint">The DSP also wakes up on phrases that only sound like “OK Google”, such as a plain “OK”. With this on, the recording is checked on the phone for the word “Google” before the assistant starts.</string>
+    <string name="pref_phrase_check">Check the phrase</string>
     <string name="voice_match_header">Owner\'s voice</string>
     <string name="voice_match_hint">Start the assistant only for your voice. The check takes about 0.3 s (about 1 s the first time after a restart).</string>
     <string name="pref_voice_match">Check the voice</string>
