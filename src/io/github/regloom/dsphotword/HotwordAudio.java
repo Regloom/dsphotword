@@ -26,10 +26,16 @@ final class HotwordAudio {
     private static final String TAG = "DspHotword";
 
     static final int SAMPLE_RATE = 16_000;
-    /** Upper bound only: reading stops as soon as the buffered history is exhausted. */
+    /** Upper bound only: reading stops {@link #TAIL_MS} after the buffered history. */
     static final int DEFAULT_MAX_MS = 4_000;
-    /** Live chunks kept after the history, in case the keyphrase tail is still arriving. */
-    private static final int LIVE_CHUNKS_TO_KEEP = 2;
+    /**
+     * Live audio read after the history. The DSP often fires before the phrase ends (after "OK
+     * Goo"), so the history alone lacks "gle": the phrase check then missed real keyphrases and
+     * the voice check got too little speech. This tail delays the checks by about as much.
+     */
+    static final int TAIL_MS = 700;
+    /** Consecutive real-time chunks that mark the end of the history. */
+    private static final int LIVE_CHUNKS_TO_DETECT = 2;
 
     private HotwordAudio() {}
 
@@ -37,10 +43,11 @@ final class HotwordAudio {
      * Captures up to {@code maxMs} of 16 kHz mono PCM16 audio from the trigger's capture session.
      *
      * @param captureSession the {@code captureSession} field of the recognition event
+     * @param tailMs live audio to keep reading after the buffered history
      * @return the recorded little-endian PCM16 samples, or {@code null} if capture failed
      */
     @SuppressLint("MissingPermission") // CAPTURE_AUDIO_HOTWORD is declared and granted
-    static short[] capture(int captureSession, int maxMs) {
+    static short[] capture(int captureSession, int maxMs, int tailMs) {
         final int minBuf = AudioRecord.getMinBufferSize(
                 SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
         final int bufferBytes = Math.max(minBuf, SAMPLE_RATE); // >= 0.5 s
@@ -68,13 +75,15 @@ final class HotwordAudio {
             }
 
             // The DSP hands over its history buffer much faster than real time, then the stream
-            // continues with live audio. Read in short chunks and stop once chunks start arriving
-            // at real-time pace: everything before that is the buffered keyphrase.
+            // continues with live audio. Read in short chunks; once chunks arrive at real-time
+            // pace the history is over, and tailMs more of live audio is read.
             final int maxSamples = SAMPLE_RATE * maxMs / 1000;
             final int chunk = SAMPLE_RATE / 20; // 50 ms
             short[] buffer = new short[maxSamples];
             int total = 0;
             int liveChunks = 0;
+            int liveEnd = -1; // sample count at which reading stops, once the history is over
+            final int tailSamples = SAMPLE_RATE * tailMs / 1000;
             record.startRecording();
             while (total < maxSamples) {
                 long start = System.nanoTime();
@@ -83,11 +92,17 @@ final class HotwordAudio {
                     break; // no more audio
                 }
                 total += read;
+                if (liveEnd >= 0) {
+                    if (total >= liveEnd) break;
+                    continue;
+                }
                 long elapsedMs = (System.nanoTime() - start) / 1_000_000;
                 // a 50 ms chunk that took >= 35 ms to arrive is live audio, not history
                 if (elapsedMs >= 35) {
-                    if (++liveChunks >= LIVE_CHUNKS_TO_KEEP) {
-                        break;
+                    if (++liveChunks >= LIVE_CHUNKS_TO_DETECT) {
+                        // the live chunks read so far count towards the tail
+                        liveEnd = total - chunk * liveChunks + tailSamples;
+                        if (total >= liveEnd) break;
                     }
                 } else {
                     liveChunks = 0;

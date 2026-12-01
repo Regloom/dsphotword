@@ -1,6 +1,6 @@
 id=dsp_hotword_trigger
 name=DSP Hotword Trigger
-version=v2.0
-versionCode=16
+version=v2.1
+versionCode=17
 author=Regloom
 description=Listens for "OK Google" on the Qualcomm Hexagon DSP and starts the default digital assistant app (e.g. Dicio). Optional local phrase and voice checks.

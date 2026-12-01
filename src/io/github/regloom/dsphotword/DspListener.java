@@ -311,7 +311,9 @@ final class DspListener {
             boolean stillActive, long eventMs) {
         if (mEnrolling) {
             short[] sample = captureAvailable
-                    ? HotwordAudio.capture(captureSession, HotwordAudio.DEFAULT_MAX_MS) : null;
+                    ? HotwordAudio.capture(captureSession, HotwordAudio.DEFAULT_MAX_MS,
+                            HotwordAudio.TAIL_MS)
+                    : null;
             if (!stillActive) startRecognition();
             onEnrollCapture(sample);
             return;
@@ -337,7 +339,8 @@ final class DspListener {
             return;
         }
 
-        short[] audio = HotwordAudio.capture(captureSession, HotwordAudio.DEFAULT_MAX_MS);
+        short[] audio = HotwordAudio.capture(captureSession, HotwordAudio.DEFAULT_MAX_MS,
+                HotwordAudio.TAIL_MS);
         if (!stillActive) startRecognition(); // re-arm as soon as capture is done
         int voiced = SpeechGate.voicedFrames(audio);
         entry.put("audioMs", audio == null ? 0 : audio.length * 1000L / HotwordAudio.SAMPLE_RATE)
