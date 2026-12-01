@@ -75,7 +75,24 @@ final class DspListener {
             mBackoffMs = RETRY_MIN_MS;
             state("Connecting to SoundTrigger");
             connect();
+            mWorker.post(this::preloadModels);
         });
+    }
+
+    /**
+     * Loads the check models right after start (~2.5 s on the worker), so the first trigger after
+     * a reboot is checked as fast as the next ones instead of taking ~3 s. Failures are only
+     * logged: the trigger itself then rejects (fail-closed).
+     */
+    private void preloadModels() {
+        try {
+            if (TriggerPrefs.isPhraseCheck(mContext)) PhraseCheck.preload(mContext);
+            if (TriggerPrefs.isVoiceMatch(mContext) && hasVoiceProfile()) {
+                SpeakerEmbedding.preload(mContext);
+            }
+        } catch (RuntimeException | LinkageError e) {
+            Log.w(TAG, "model preload failed", e);
+        }
     }
 
     void stop() {

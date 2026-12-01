@@ -23,7 +23,8 @@ import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig;
  * other false triggers accepted (it failed the voice check). Results were the same for
  * thresholds 0.05-0.20 and boosts 2.5-3.0.
  *
- * <p>The spotter (~5 MB) is loaded lazily and kept, like {@link SpeakerEmbedding}.
+ * <p>The spotter (~5 MB) is loaded at start or on first use and kept, like {@link
+ * SpeakerEmbedding}.
  */
 final class PhraseCheck {
     private static final String TAG = "DspHotword";
@@ -63,6 +64,10 @@ final class PhraseCheck {
             Log.i(TAG, "keyword model loaded in " + (System.currentTimeMillis() - start) + " ms");
         }
         return sSpotter;
+    }
+
+    static void preload(Context context) {
+        spotter(context);
     }
 
     static synchronized void release() {

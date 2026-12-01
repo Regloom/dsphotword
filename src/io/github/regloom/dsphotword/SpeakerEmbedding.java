@@ -48,6 +48,10 @@ final class SpeakerEmbedding {
         return sExtractor;
     }
 
+    static void preload(Context context) {
+        extractor(context);
+    }
+
     /**
      * Frees the model (~70 MB of native memory). It is loaded again on the next verification,
      * which then takes ~0.8 s longer.
